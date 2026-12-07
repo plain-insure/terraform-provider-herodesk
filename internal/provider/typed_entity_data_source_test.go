@@ -38,3 +38,23 @@ func TestTypedDataSourceLookupFieldDoesNotConflictWithStateID(t *testing.T) {
 	}
 	_ = data.State()
 }
+
+func TestTypedDataSourceIgnoresFieldsMissingFromSchema(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
+		responseWriter.Header().Set("Content-Type", "application/json")
+		_, _ = responseWriter.Write([]byte(`{"id":1,"name":"Help","public_url":"https://help-e6ec79.herodesk-help.io","background_fade":true,"theme":{"color":"#fff"}}`))
+	}))
+	defer server.Close()
+
+	dataSource := dataSourceHelpcenter()
+	data := schema.TestResourceDataRaw(t, dataSource.Schema, map[string]interface{}{"helpcenter_id": 1})
+	client := &Client{baseURL: server.URL, token: "test-token", httpClient: server.Client()}
+
+	if diags := dataSource.ReadContext(context.Background(), data, client); diags.HasError() {
+		t.Fatalf("read returned diagnostics: %v", diags)
+	}
+	item := data.Get("items").([]interface{})[0].(map[string]interface{})
+	if item["name"] != "Help" || item["cname_domain"] != "help-e6ec79.herodesk-help.io" {
+		t.Errorf("known fields not kept: %v", item)
+	}
+}

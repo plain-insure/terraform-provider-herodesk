@@ -60,7 +60,7 @@ func typedDataSourceRead(definition dataSourceDefinition) schema.ReadContextFunc
 			return diag.FromErr(err)
 		}
 		for index := range items {
-			items[index] = definition.flatten(items[index])
+			items[index] = schemaFields(definition.itemSchema, definition.flatten(items[index]))
 		}
 		if err := data.Set("items", items); err != nil {
 			return diag.FromErr(err)
@@ -69,6 +69,18 @@ func typedDataSourceRead(definition dataSourceDefinition) schema.ReadContextFunc
 		data.SetId(fmt.Sprintf("%s-%d", definition.endpoint, lookupID))
 		return nil
 	}
+}
+
+// schemaFields keeps only the fields the item schema declares. Herodesk adds response fields over time
+// (for example background_fade on help centers); passing them to Set fails the whole read.
+func schemaFields(itemSchema map[string]*schema.Schema, item map[string]interface{}) map[string]interface{} {
+	known := make(map[string]interface{}, len(itemSchema))
+	for key := range itemSchema {
+		if value, ok := item[key]; ok {
+			known[key] = value
+		}
+	}
+	return known
 }
 
 func responseObjects(response json.RawMessage) ([]map[string]interface{}, error) {
